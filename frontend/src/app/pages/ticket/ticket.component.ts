@@ -1,5 +1,5 @@
 ﻿import { CommonModule } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { Pedido } from '../../core/models/models';
 import { ConfiguracionService } from '../../core/services/configuracion.service';
@@ -18,6 +18,7 @@ export class TicketComponent implements OnInit {
   private readonly service = inject(PedidosService);
   private readonly config = inject(ConfiguracionService);
   private readonly whatsapp = inject(WhatsappService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly pedido = signal<Pedido | null>(null);
   readonly error = signal<string | null>(null);
@@ -113,7 +114,30 @@ export class TicketComponent implements OnInit {
     });
   }
 
-  imprimir() { window.print(); }
+  imprimir() {
+    window.print();
+    this.repintar();
+  }
+
+  /**
+   * Chrome en Android deja la pestaña en blanco al volver del diálogo de impresión (o de RawBT) hasta que
+   * algo la obliga a repintar. Se fuerza un repintado al cerrar la impresión y al volver a la pestaña.
+   */
+  @HostListener('window:afterprint')
+  @HostListener('document:visibilitychange')
+  repintar() {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    const forzar = () => {
+      const el = this.host.nativeElement;
+      const previo = el.style.display;
+      el.style.display = 'none';
+      void el.offsetHeight;   // fuerza el reflujo
+      el.style.display = previo;
+    };
+    forzar();
+    setTimeout(forzar, 400);
+    setTimeout(forzar, 1500);
+  }
 
   enviarWhatsapp() {
     const p = this.pedido();

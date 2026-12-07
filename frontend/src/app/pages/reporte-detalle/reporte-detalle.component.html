@@ -1,11 +1,8 @@
 <div class="page">
   <app-page-header icono="chart" color="naranja" [titulo]="meta?.titulo ?? 'Reporte'"
     [subtitulo]="meta?.descripcion" volverTexto="Reportes" (volver)="volver()">
-    <button class="btn btn--secundario" (click)="exportarCsv()" [disabled]="cargando() || !resultado()?.filas?.length">
-      <app-icon name="download" [size]="15"></app-icon> CSV
-    </button>
-    <button class="btn btn--primario" (click)="exportarExcel()" [disabled]="exportando() || cargando() || !resultado()?.filas?.length">
-      <app-icon name="download" [size]="15"></app-icon> {{ exportando() ? 'Generando…' : 'Excel (.xlsx)' }}
+    <button class="btn btn--excel" (click)="exportarExcel()" [disabled]="exportando() || cargando() || !resultado()?.filas?.length">
+      <app-icon name="excel" [size]="15"></app-icon> {{ exportando() ? 'Generando…' : 'Descargar Excel' }}
     </button>
   </app-page-header>
 

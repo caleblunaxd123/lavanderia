@@ -109,6 +109,12 @@ public class ReporteRepository : IReporteRepository
         cmd.CommandText = @"
             SELECT CAST(m.Fecha AS DATE) AS Dia,
                    SUM(CASE WHEN m.Tipo = 'INGRESO' THEN m.Monto ELSE 0 END) AS Ingresos,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND m.MetodoPago = 'EFECTIVO' THEN m.Monto ELSE 0 END) AS Efectivo,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND m.MetodoPago = 'YAPE' THEN m.Monto ELSE 0 END) AS Yape,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND m.MetodoPago = 'PLIN' THEN m.Monto ELSE 0 END) AS Plin,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND m.MetodoPago = 'TRANSFERENCIA' THEN m.Monto ELSE 0 END) AS Transferencia,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND m.MetodoPago IN ('POS', 'TARJETA') THEN m.Monto ELSE 0 END) AS Tarjeta,
+                   SUM(CASE WHEN m.Tipo = 'INGRESO' AND ISNULL(m.MetodoPago, '') NOT IN ('EFECTIVO', 'YAPE', 'PLIN', 'TRANSFERENCIA', 'POS', 'TARJETA') THEN m.Monto ELSE 0 END) AS Otros,
                    SUM(CASE WHEN m.Tipo = 'GASTO' THEN m.Monto ELSE 0 END) AS Gastos
             FROM dbo.MovimientoCaja m
             WHERE CAST(m.Fecha AS DATE) BETWEEN @Desde AND @Hasta AND m.SedeId = @SedeId
@@ -117,7 +123,8 @@ public class ReporteRepository : IReporteRepository
         cmd.AddParam("@Desde", desde.Date);
         cmd.AddParam("@Hasta", hasta.Date);
         cmd.AddParam("@SedeId", sedeId);
-        var columnas = new List<string> { "Día", "Ingresos", "Gastos", "Utilidad neta" };
+        // Ingresos del día y su desglose por medio de pago (efectivo, Yape, Plin…), luego gastos y utilidad.
+        var columnas = new List<string> { "Día", "Ingresos", "Efectivo", "Yape", "Plin", "Transferencia", "Tarjeta / POS", "Otros medios", "Gastos", "Utilidad neta" };
         return await Ejecutar(cmd, columnas, r =>
         {
             var ingresos = r.GetDecimal(r.GetOrdinal("Ingresos"));
@@ -126,6 +133,12 @@ public class ReporteRepository : IReporteRepository
             {
                 ["Día"] = r.GetDateTime(r.GetOrdinal("Dia")).ToString("dd/MM/yyyy"),
                 ["Ingresos"] = $"S/ {ingresos:F2}",
+                ["Efectivo"] = Soles(r, "Efectivo"),
+                ["Yape"] = Soles(r, "Yape"),
+                ["Plin"] = Soles(r, "Plin"),
+                ["Transferencia"] = Soles(r, "Transferencia"),
+                ["Tarjeta / POS"] = Soles(r, "Tarjeta"),
+                ["Otros medios"] = Soles(r, "Otros"),
                 ["Gastos"] = $"S/ {gastos:F2}",
                 ["Utilidad neta"] = $"S/ {(ingresos - gastos):F2}",
             };

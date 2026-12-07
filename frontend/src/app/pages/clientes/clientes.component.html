@@ -123,7 +123,7 @@
         <input type="date" [(ngModel)]="hastaFrecuentes" />
       </div>
       <button class="btn btn--secundario" (click)="cargarFrecuentes()">Filtrar</button>
-      <button class="btn btn--ghost" (click)="exportarFrecuentesCsv()" [disabled]="frecuentes().length === 0"><app-icon name="download" [size]="15"></app-icon> Exportar CSV</button>
+      <button class="btn btn--excel" (click)="exportarFrecuentesExcel()" [disabled]="frecuentes().length === 0 || excel.generando()"><app-icon name="excel" [size]="15"></app-icon> {{ excel.generando() ? 'Generando…' : 'Descargar Excel' }}</button>
     </div>
 
     @if (cargandoFrecuentes()) {

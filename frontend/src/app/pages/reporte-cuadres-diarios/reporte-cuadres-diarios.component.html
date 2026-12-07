@@ -25,8 +25,8 @@
         <app-icon [name]="expandido() ? 'eye-off' : 'eye'" [size]="16"></app-icon>
         {{ expandido() ? 'Menos detalle' : 'Más detalle' }}
       </button>
-      <button type="button" class="btn btn--secundario" (click)="exportarCsv()">
-        <app-icon name="download" [size]="16"></app-icon> Exportar
+      <button type="button" class="btn btn--excel" (click)="exportarExcel()" [disabled]="excel.generando()">
+        <app-icon name="excel" [size]="16"></app-icon> {{ excel.generando() ? 'Generando…' : 'Descargar Excel' }}
       </button>
     </div>
   </div>

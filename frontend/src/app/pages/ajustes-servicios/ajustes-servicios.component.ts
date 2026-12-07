@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ErroresCampo } from '../../core/util/errores-campo';
-import { descargarCsv } from '../../core/util/descargar-csv';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 import { fechaLocalIso } from '../../core/util/fecha-local';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -27,6 +27,7 @@ export class AjustesServiciosComponent implements OnInit {
   private readonly svc = inject(ServiciosAdminService);
   private readonly categoriasSvc = inject(CategoriasService);
   private readonly toast = inject(ToastService);
+  readonly excel = inject(ExportarExcelService);
   private readonly router = inject(Router);
 
   readonly servicios = signal<ServicioEditable[]>([]);
@@ -66,26 +67,28 @@ export class AjustesServiciosComponent implements OnInit {
     const inicio = (this.pagina() - 1) * this.tamanoPagina();
     return this.serviciosFiltrados().slice(inicio, inicio + this.tamanoPagina());
   });
-  /** Descarga (CSV, abre en Excel) el catálogo tal como está filtrado, no solo la página visible. */
+  /** Descarga en Excel el catálogo tal como está filtrado (todas las páginas, no solo la visible). */
   descargarServicios() {
-    const lista = this.serviciosFiltrados();
-    if (lista.length === 0) { this.toast.advertencia('No hay servicios para descargar.'); return; }
-    const columnas = ['Servicio', 'Categoría', 'Unidad', 'Precio (S/)', 'Costo (S/)', 'Margen (S/)', 'Margen (%)', 'Estado'];
-    const filas = lista.map(s => {
-      const costo = s.costo || 0;
-      const margen = s.precio - costo;
-      return [
-        s.nombre,
-        s.categoriaNombre ?? '',
-        s.unidad,
-        s.precio,
-        s.costo ? s.costo : null,
-        Math.round(margen * 100) / 100,
-        s.precio ? Math.round((margen / s.precio) * 1000) / 10 : null,
-        s.activo ? 'Activo' : 'Inactivo'
-      ];
+    const hoy = fechaLocalIso(new Date());
+    this.excel.descargar({
+      titulo: 'Servicios y precios',
+      subtitulo: `Catálogo al ${hoy.split('-').reverse().join('/')}${this.filtroEstado() !== 'todos' ? '   ·   ' + (this.filtroEstado() === 'activos' ? 'Solo activos' : 'Solo inactivos') : ''}`,
+      archivo: `servicios-y-precios-${hoy}`,
+      columnas: [
+        { nombre: 'Servicio' }, { nombre: 'Categoría' }, { nombre: 'Unidad' },
+        { nombre: 'Precio', tipo: 'moneda' }, { nombre: 'Costo', tipo: 'moneda' },
+        { nombre: 'Margen', tipo: 'moneda' }, { nombre: 'Margen %', tipo: 'porcentaje' }, { nombre: 'Estado' }
+      ],
+      filas: this.serviciosFiltrados().map(s => {
+        const margen = s.precio - (s.costo || 0);
+        return [
+          s.nombre, s.categoriaNombre ?? '', s.unidad, s.precio, s.costo ? s.costo : null,
+          Math.round(margen * 100) / 100,
+          s.precio ? Math.round((margen / s.precio) * 1000) / 10 : null,
+          s.activo ? 'Activo' : 'Inactivo'
+        ];
+      })
     });
-    descargarCsv(`servicios-y-precios-${fechaLocalIso(new Date())}`, columnas, filas);
   }
 
   cambiarPagina(p: number) { this.pagina.set(p); }

@@ -18,6 +18,7 @@ import { TourService } from '../../core/services/tour.service';
 import { TOURS } from '../../core/constants/tours';
 import { ActualizacionDatosService } from '../../core/services/actualizacion-datos.service';
 import { formatearDuracion as fmtDuracion } from '../../core/util/duracion';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 
 interface PasoOnboarding {
   clave: string;
@@ -54,6 +55,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
   private readonly cajaSvc = inject(CajaService);
   private readonly actualizaciones = inject(ActualizacionDatosService);
   private readonly destroyRef = inject(DestroyRef);
+  readonly excel = inject(ExportarExcelService);
 
   // Clientes que cumplen años dentro de la semana (para alerta de fidelización).
   readonly cumpleanos = signal<ClienteCumpleanos[]>([]);
@@ -176,6 +178,73 @@ export class DashboardComponent implements OnInit, OnDestroy {
     return { total, segmentos, C };
   });
 
+  /** Descarga el panel en Excel con la misma distribución que se ve en pantalla (tarjetas, órdenes, ventas, servicios…). */
+  descargarExcel() {
+    const d = this.data();
+    if (!d) return;
+    const finanzas = this.puedeVerFinanzas();
+    const hoy = fechaLocalIso();
+    const delta = (v: number | null) => v === null ? 'Sin dato de ayer' : `${v >= 0 ? '↑ +' : '↓ '}${v}% vs ayer`;
+    const signo = (v: number | null) => v === null ? 0 : (v >= 0 ? 1 : -1);
+
+    const stats: Array<Record<string, unknown>> = [
+      { etiqueta: 'Órdenes hoy', valor: d.ordenesHoy, tipo: 'entero', delta: delta(this.deltaOrdenes()), signo: signo(this.deltaOrdenes()) }
+    ];
+    if (finanzas) {
+      stats.push({ etiqueta: 'Ventas hoy', valor: d.ventasDelDia, tipo: 'moneda', delta: delta(this.deltaVentas()), signo: signo(this.deltaVentas()) });
+    }
+    if (this.tieneModulo('CLIENTES')) {
+      const dc = this.deltaClientes();
+      stats.push({ etiqueta: 'Clientes', valor: d.totalClientes, tipo: 'entero',
+        delta: dc === null ? `${d.clientesNuevosMes} nuevos este mes` : `${dc >= 0 ? '↑ +' : '↓ '}${dc}% vs mes pasado`, signo: signo(dc) });
+    }
+    stats.push({ etiqueta: 'Pendientes', valor: d.totalPendientes, tipo: 'entero', delta: `${d.totalEnProceso} en proceso · ${d.totalListos} listos`, signo: 0 });
+
+    const resumen: Array<Record<string, unknown>> = [
+      { etiqueta: 'Órdenes completadas', valor: d.pedidosEntregadosHoy, tipo: 'entero' },
+      { etiqueta: 'Órdenes en proceso', valor: d.totalEnProceso, tipo: 'entero' },
+      { etiqueta: 'Órdenes pendientes', valor: d.totalPendientes, tipo: 'entero' }
+    ];
+    if (finanzas) {
+      resumen.push({ etiqueta: 'Ventas del día', valor: d.ventasDelDia, tipo: 'moneda' });
+      if (d.cobradoDelDia != null) resumen.push({ etiqueta: 'Cobrado hoy', valor: d.cobradoDelDia, tipo: 'moneda' });
+      if (d.saldoPorCobrar != null) resumen.push({ etiqueta: 'Saldo por cobrar', valor: d.saldoPorCobrar, tipo: 'moneda' });
+      if (d.cajaEsperadaHoy != null) resumen.push({ etiqueta: 'Caja esperada (efectivo)', valor: d.cajaEsperadaHoy, tipo: 'moneda' });
+    }
+    resumen.push({ etiqueta: 'Clientes nuevos este mes', valor: d.clientesNuevosMes, tipo: 'entero' });
+    resumen.push({ etiqueta: 'Entregados esta semana', valor: d.pedidosEntregadosSemana, tipo: 'entero' });
+
+    const fmtFecha = (iso: string) => { const q = iso.split('-'); return q.length === 3 ? `${q[2].slice(0, 2)}/${q[1]}` : iso; };
+    const cuerpo = {
+      titulo: 'Panel principal',
+      saludo: `${this.saludo()}${this.nombreCorto() ? ', ' + this.nombreCorto() : ''}`,
+      fecha: this.fechaHoy(),
+      actualizado: d.actualizadoEn ? this.actualizadoTexto(d.actualizadoEn) : '',
+      verFinanzas: finanzas,
+      entregadosHoy: d.pedidosEntregadosHoy,
+      entregadosSemana: d.pedidosEntregadosSemana,
+      entregadosMes: d.pedidosEntregadosMes,
+      entregadosTienda: d.pedidosEntregadosTiendaHoy,
+      entregadosDomicilio: d.pedidosEntregadosDomicilioHoy,
+      stats,
+      ordenes: (d.ordenesRecientes ?? []).map(o => ({
+        numero: '#' + o.numero, cliente: o.clienteNombre, servicio: o.servicioPrincipal,
+        estado: this.estadoBadge(o.estadoProceso).label, total: finanzas ? o.total : null
+      })),
+      ventasDias: this.rangoVentas(),
+      ventas: finanzas ? this.ventasSerie().map(v => ({ etiqueta: fmtFecha(v.fecha), valor: v.total })) : [],
+      servicios: (d.serviciosMasSolicitados ?? []).map(sv => ({ nombre: sv.nombre, cantidad: sv.cantidad, total: finanzas ? sv.total : null })),
+      resumenDia: resumen,
+      atencion: this.alertas().map(al => ({ titulo: al.titulo, detalle: al.detalle, nivel: al.nivel })),
+      areas: (d.pedidosPorArea ?? []).map(ar => ({ nombre: ar.areaNombre, cantidad: ar.cantidad })),
+      metaPedidos: d.metaMensual > 0 ? d.pedidosDelMes : null,
+      metaObjetivo: d.metaMensual > 0 ? d.metaMensual : null,
+      sla: (d.slaPorArea ?? []).map(a => ({ area: a.areaNombre, meta: a.tiempoEstMinutos, real: Math.round(a.minutosPromedioReal), procesados: a.pedidosProcesados })),
+      estados: Object.entries(d.pedidosPorEstado ?? {}).map(([e, n]) => ({ estado: this.estadoBadge(e).label, cantidad: n }))
+    };
+    this.excel.descargarPanel(cuerpo, `panel-principal-${hoy}`);
+  }
+
   estadoBadge(estado: string): { label: string; clase: string } {
     switch (estado) {
       case 'LISTO': return { label: 'Listo', clase: 'ok' };
@@ -221,7 +290,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
       });
     }
 
-    if (this.tieneModulo('PEDIDOS') && d.totalPedidosAbandonados > 0 && d.pedidosAbandonados.length > 0) {
+    // Pedidos esperando recojo: aviso solo para el administrador.
+    if (this.usuario()?.rol === 'ADMIN' && this.tieneModulo('PEDIDOS') && d.totalPedidosAbandonados > 0 && d.pedidosAbandonados.length > 0) {
       const primero = d.pedidosAbandonados[0];
       alertas.push({
         clave: 'abandonados',

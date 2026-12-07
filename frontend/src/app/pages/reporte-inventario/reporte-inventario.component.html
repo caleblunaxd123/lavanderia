@@ -121,9 +121,9 @@
     <div class="ri-tabla card">
       <div class="ri-tabla__cab">
         <h3>Movimientos del periodo ({{ movimientos().length }})</h3>
-        <button type="button" class="btn btn--ghost" (click)="descargarMovimientos()" [disabled]="movimientosOrdenados().length === 0"
+        <button type="button" class="btn btn--excel" (click)="descargarMovimientos()" [disabled]="movimientosOrdenados().length === 0 || excel.generando()"
           title="Descarga estos movimientos en un archivo que abre en Excel">
-          <app-icon name="download" [size]="15"></app-icon> Descargar Excel
+          <app-icon name="excel" [size]="15"></app-icon> {{ excel.generando() ? 'Generando…' : 'Descargar Excel' }}
         </button>
       </div>
       @if (movimientosOrdenados().length === 0) {

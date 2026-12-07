@@ -162,25 +162,6 @@ export class ReporteDetalleComponent implements OnInit {
     });
   }
 
-  exportarCsv() {
-    const r = this.resultado();
-    if (!r || r.filas.length === 0) {
-      this.toast.advertencia('No hay datos para exportar.');
-      return;
-    }
-    const filas = [
-      r.columnas.join(','),
-      ...r.filas.map(fila => r.columnas.map(c => `"${(fila[c] ?? '').replace(/"/g, '""')}"`).join(','))
-    ];
-    const blob = new Blob(['﻿' + filas.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `reporte-${this.clave}-${this.desde || 'todo'}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
   // --- Acciones operativas ---
   onAccion(fila: Record<string, string>) {
     const id = Number(fila['_id']);

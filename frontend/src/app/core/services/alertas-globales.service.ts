@@ -152,7 +152,11 @@ export class AlertasGlobalesService {
   private crearAlertasNegocio(d: Dashboard | null, suscripcion: { mostrar: boolean; tipo: string; mensaje: string } | null): AlertaGlobal[] {
     const alertas: AlertaGlobal[] = [];
 
-    if (suscripcion?.mostrar) {
+    // Suscripción, pedidos esperando recojo e insumos bajo stock: avisos solo para el administrador
+    // (el trabajador y el coordinador no los ven, ni en web ni en móvil).
+    const esAdmin = this.auth.usuario()?.rol === 'ADMIN';
+
+    if (esAdmin && suscripcion?.mostrar) {
       const critica = suscripcion.tipo === 'VENCIDA';
       alertas.push({
         clave: 'suscripcion', huella: suscripcion.tipo, titulo: critica ? 'Suscripción vencida' : 'Suscripción próxima a vencer',
@@ -183,7 +187,7 @@ export class AlertasGlobalesService {
         cantidad: d.comprobantesRechazados ?? 0, ambito: 'negocio'
       });
     }
-    if (this.tieneModulo('PEDIDOS') && d.totalPedidosAbandonados > 0) {
+    if (esAdmin && this.tieneModulo('PEDIDOS') && d.totalPedidosAbandonados > 0) {
       const primero = d.pedidosAbandonados[0];
       alertas.push({
         clave: 'abandonados', huella: `${d.totalPedidosAbandonados}:${primero?.pedidoId ?? 0}`,
@@ -194,7 +198,7 @@ export class AlertasGlobalesService {
         cantidad: d.totalPedidosAbandonados, ambito: 'negocio'
       });
     }
-    if (this.tieneModulo('INVENTARIO') && (d.insumosBajoStock ?? 0) > 0) {
+    if (esAdmin && this.tieneModulo('INVENTARIO') && (d.insumosBajoStock ?? 0) > 0) {
       alertas.push({
         clave: 'stock', huella: String(d.insumosBajoStock),
         titulo: `${d.insumosBajoStock} insumo${d.insumosBajoStock === 1 ? '' : 's'} bajo stock mínimo`,

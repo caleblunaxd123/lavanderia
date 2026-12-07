@@ -545,9 +545,14 @@
   .command-bar { flex-direction: column; align-items: stretch; gap: 16px; min-height: 0; padding: 18px; margin-bottom: 14px; }
   .command-bar h1 { font-size: 22px; }
   .command-bar p { font-size: 12px; }
-  .command-bar__right { width: 100%; }
-  .command-bar__actions { width: 100%; }
-  .primary-action { flex: 1; min-width: 40px; padding: 0 11px; }
+  .command-bar__right { width: 100%; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  /* Los botones se reparten la fila: info + actualizar (cuadrados) y luego Excel / Nuevo pedido a lo ancho. */
+  /* Móvil: 2 columnas. Fila 1 = Descargar Excel | Nuevo pedido; fila 2 = ayuda | actualizar (todos con la misma altura, sin encimarse). */
+  .command-bar__actions { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .command-bar .excel-action,
+  .command-bar .primary-action { order: 1; min-width: 0; width: 100%; height: 46px; padding: 0 8px; justify-content: center; white-space: nowrap; box-sizing: border-box; }
+  .command-bar .icon-btn { order: 2; width: 100%; height: 42px; }
+  .delivery-summary { max-width: 100%; box-sizing: border-box; }
   .actualizado { display: block; margin: 3px 0 0; padding: 0; border: 0; }
   .onboarding__steps { grid-template-columns: 1fr; }
   .kpis { gap: 8px; }
@@ -715,4 +720,14 @@
 }
 @media (max-width: 480px) {
   .rango-ventas__btn { padding: 5px 9px; font-size: 11px; }
+}
+
+
+/* Botón "Descargar Excel" del encabezado: misma altura que "Nuevo pedido"; borde claro para resaltar sobre el fondo oscuro. */
+.command-bar .excel-action {
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  border-color: rgba(255, 255, 255, .55) !important;
 }

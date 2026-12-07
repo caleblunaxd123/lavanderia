@@ -12,6 +12,7 @@ import { PedidosService } from '../../core/services/pedidos.service';
 import { CodigoGenerado, PromocionesService } from '../../core/services/promociones.service';
 import { WhatsappService } from '../../core/services/whatsapp.service';
 import { ToastService } from '../../core/services/toast.service';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 import { AuthService } from '../../core/services/auth.service';
 import { esCelularValido } from '../../core/util/telefono';
 import { ErroresCampo } from '../../core/util/errores-campo';
@@ -37,6 +38,7 @@ export class ClientesComponent implements OnInit, OnDestroy {
   private readonly promociones = inject(PromocionesService);
   private readonly whatsapp = inject(WhatsappService);
   private readonly toast = inject(ToastService);
+  readonly excel = inject(ExportarExcelService);
   private readonly actualizaciones = inject(ActualizacionDatosService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly buscar$ = new Subject<void>();
@@ -149,23 +151,15 @@ export class ClientesComponent implements OnInit, OnDestroy {
     return Math.max(1, ...this.frecuentes().map(f => f.visitas));
   }
 
-  exportarFrecuentesCsv() {
-    const list = this.frecuentes();
-    if (list.length === 0) {
-      this.toast.advertencia('No hay datos para exportar.');
-      return;
-    }
-    const filas = [
-      'Nombre,Celular,Visitas',
-      ...list.map(f => `"${f.nombre.replace(/"/g, '""')}","${f.celular ?? ''}",${f.visitas}`)
-    ];
-    const blob = new Blob(['﻿' + filas.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `clientes-frecuentes-${this.desdeFrecuentes}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+  exportarFrecuentesExcel() {
+    const fmt = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+    this.excel.descargar({
+      titulo: 'Clientes frecuentes',
+      subtitulo: `Período: ${fmt(this.desdeFrecuentes)} al ${fmt(this.hastaFrecuentes)}`,
+      archivo: `clientes-frecuentes-${this.desdeFrecuentes}-a-${this.hastaFrecuentes}`,
+      columnas: [{ nombre: 'Cliente' }, { nombre: 'Celular' }, { nombre: 'Visitas', tipo: 'entero', total: true }],
+      filas: this.frecuentes().map(f => [f.nombre, f.celular ?? '', f.visitas])
+    });
   }
 
   ngOnInit() {

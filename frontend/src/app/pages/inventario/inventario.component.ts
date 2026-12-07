@@ -10,7 +10,7 @@ import { PuntoBarra } from '../../shared/mini-barras/mini-barras.component';
 import { ToastService } from '../../core/services/toast.service';
 import { TipoGasto } from '../../core/models/models';
 import { ErroresCampo } from '../../core/util/errores-campo';
-import { descargarCsv, fechaHoraCsv } from '../../core/util/descargar-csv';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 import { fechaLocalIso } from '../../core/util/fecha-local';
 import { EmptyStateComponent } from '../../shared/empty-state/empty-state.component';
 import { PaginacionComponent } from '../../shared/paginacion/paginacion.component';
@@ -32,6 +32,7 @@ export class InventarioComponent implements OnInit, OnDestroy {
   private readonly cajaSvc = inject(CajaService);
   private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
+  readonly excel = inject(ExportarExcelService);
   /** Solo el ADMIN puede corregir/eliminar movimientos del historial. */
   readonly esAdmin = computed(() => this.auth.usuario()?.rol === 'ADMIN');
   puede(clave: string): boolean { return this.auth.puede(clave); }
@@ -661,45 +662,67 @@ export class InventarioComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Descarga (CSV, abre en Excel) la lista de insumos tal como está filtrada, no solo la página visible. */
+  /** Descarga en Excel la lista de insumos tal como está filtrada (todas las páginas, no solo la visible). */
   descargarInsumos() {
     const lista = this.insumosOrdenados();
-    if (lista.length === 0) { this.toast.advertencia('No hay insumos para descargar.'); return; }
     const clases = new Map(this.clases.map(c => [c.valor, c.etiqueta]));
-    const columnas = ['Insumo', 'Clase', 'Unidad', 'Contenido por unidad', 'Stock actual', 'Stock mínimo',
-      'Estado', 'Favorito', 'Última compra', 'Fecha de ingreso', 'Vencimiento'];
-    const filas = lista.map(i => [
-      i.nombre,
-      clases.get(i.clase) ?? i.clase,
-      i.unidadMedida,
-      i.contenidoValor && i.contenidoValor > 0 ? `${i.contenidoValor} ${i.contenidoUnidad ?? ''}`.trim() : '',
-      i.stockActual,
-      i.stockMinimo,
-      !i.activo ? 'Inactivo' : (this.bajoStock(i) ? 'Requiere reposición' : 'OK'),
-      !!i.favorito,
-      (i.ultimaCompra ?? '').slice(0, 10),
-      (i.fechaIngreso ?? '').slice(0, 10),
-      (i.fechaVencimiento ?? '').slice(0, 10)
-    ]);
-    descargarCsv(`inventario-${fechaLocalIso(new Date())}`, columnas, filas);
+    const hoy = fechaLocalIso(new Date());
+    const filtros = [
+      this.filtroEstado() !== 'TODOS' ? `Estado: ${this.filtroEstado().toLowerCase().replace('_', ' ')}` : '',
+      this.soloFavoritos() ? 'Solo favoritos' : '',
+      this.busqueda() ? `Búsqueda: "${this.busqueda()}"` : ''
+    ].filter(Boolean).join(' · ');
+    this.excel.descargar({
+      titulo: 'Inventario de insumos',
+      subtitulo: `Al ${hoy.split('-').reverse().join('/')}${filtros ? '   ·   ' + filtros : ''}`,
+      archivo: `inventario-${hoy}`,
+      columnas: [
+        { nombre: 'Insumo' }, { nombre: 'Clase' }, { nombre: 'Unidad' }, { nombre: 'Contenido por unidad' },
+        { nombre: 'Stock actual', tipo: 'decimal' }, { nombre: 'Stock mínimo', tipo: 'decimal' },
+        { nombre: 'Estado' }, { nombre: 'Favorito' },
+        { nombre: 'Última compra', tipo: 'fecha' }, { nombre: 'Fecha de ingreso', tipo: 'fecha' }, { nombre: 'Vencimiento', tipo: 'fecha' }
+      ],
+      filas: lista.map(i => [
+        i.nombre,
+        clases.get(i.clase) ?? i.clase,
+        i.unidadMedida,
+        i.contenidoValor && i.contenidoValor > 0 ? `${i.contenidoValor} ${i.contenidoUnidad ?? ''}`.trim() : '',
+        i.stockActual,
+        i.stockMinimo,
+        !i.activo ? 'Inactivo' : (this.bajoStock(i) ? 'Requiere reposición' : 'OK'),
+        i.favorito ? 'Sí' : 'No',
+        (i.ultimaCompra ?? '').slice(0, 10) || null,
+        (i.fechaIngreso ?? '').slice(0, 10) || null,
+        (i.fechaVencimiento ?? '').slice(0, 10) || null
+      ])
+    });
   }
 
-  /** Descarga (CSV, abre en Excel) el historial de movimientos del rango elegido, completo. */
+  /** Descarga en Excel el historial de movimientos del rango elegido (todos, no solo la página visible). */
   descargarHistorial() {
     const lista = this.movimientos();
-    if (lista.length === 0) { this.toast.advertencia('No hay movimientos para descargar.'); return; }
     const conCostos = this.puede('INVENTARIO_VER_COSTOS');
-    const columnas = ['Fecha', 'Insumo', 'Tipo', 'Cantidad', ...(conCostos ? ['Costo (S/)'] : []), 'Usuario', 'Descripción'];
-    const filas = lista.map(m => [
-      fechaHoraCsv(m.fecha),
-      m.insumoNombre ?? '',
-      this.etiquetaTipo(m.tipo),
-      m.cantidad,
-      ...(conCostos ? [m.costoTotal ?? null] : []),
-      m.usuarioNombre ?? '',
-      m.descripcion ?? ''
-    ]);
-    descargarCsv(`inventario-movimientos-${this.desdeHistorial || 'inicio'}-a-${this.hastaHistorial || fechaLocalIso(new Date())}`, columnas, filas);
+    const fmt = (iso: string) => iso ? iso.split('-').reverse().join('/') : '';
+    this.excel.descargar({
+      titulo: 'Historial de inventario',
+      subtitulo: `Período: ${fmt(this.desdeHistorial) || 'inicio'} al ${fmt(this.hastaHistorial) || fmt(fechaLocalIso(new Date()))}`,
+      archivo: `inventario-movimientos-${this.desdeHistorial || 'inicio'}-a-${this.hastaHistorial || fechaLocalIso(new Date())}`,
+      columnas: [
+        { nombre: 'Fecha', tipo: 'fechahora' }, { nombre: 'Insumo' }, { nombre: 'Tipo' },
+        { nombre: 'Cantidad', tipo: 'decimal' },
+        ...(conCostos ? [{ nombre: 'Costo', tipo: 'moneda' as const, total: true }] : []),
+        { nombre: 'Usuario' }, { nombre: 'Descripción' }
+      ],
+      filas: lista.map(m => [
+        (m.fecha ?? '').slice(0, 16),
+        m.insumoNombre ?? '',
+        this.etiquetaTipo(m.tipo),
+        m.cantidad,
+        ...(conCostos ? [m.costoTotal ?? null] : []),
+        m.usuarioNombre ?? '',
+        m.descripcion ?? ''
+      ])
+    });
   }
 
   etiquetaTipo(tipo: string): string {

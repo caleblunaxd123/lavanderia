@@ -7,6 +7,7 @@ import { CajaService } from '../../core/services/caja.service';
 import { MovimientoCaja } from '../../core/models/models';
 import { mesLocalIso } from '../../core/util/fecha-local';
 import { ToastService } from '../../core/services/toast.service';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 import { IconComponent } from '../../shared/icon/icon.component';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
 
@@ -20,6 +21,7 @@ export class ReporteCuadresDiariosComponent implements OnInit {
   private readonly svc = inject(ReportesService);
   private readonly caja = inject(CajaService);
   private readonly toast = inject(ToastService);
+  readonly excel = inject(ExportarExcelService);
   private readonly router = inject(Router);
 
   // Filtro por mes: input type="month" → 'YYYY-MM'
@@ -169,31 +171,38 @@ export class ReporteCuadresDiariosComponent implements OnInit {
   /** Porcentaje (0-100) de un valor respecto al máximo, para el ancho de las barras. */
   pct(valor: number, max: number): number { return Math.round((Math.abs(valor) / max) * 100); }
 
-  /** Descarga el reporte del mes como CSV (Excel lo abre directo). */
-  exportarCsv() {
+  /** Descarga el reporte del mes en Excel. */
+  exportarExcel() {
     const rep = this.data();
     if (!rep) return;
-    const filas: string[][] = [['Fecha', 'Trabajador', 'Estado', 'Caja inicial', 'Ingresos efectivo', 'Egresos', 'Contado', 'Corte', 'Caja final', 'Diferencia', 'Yape/Plin/Transf.', 'Tarjeta', 'Nota']];
+    const filas: (string | number | null)[][] = [];
     for (const d of rep.dias) {
       const fecha = d.fecha.slice(0, 10);
       if (d.sinInformacion) {
         if (d.noCuadradoIngresos > 0 || d.noCuadradoEgresos > 0)
-          filas.push([fecha, '', 'SIN CUADRE', '', String(d.noCuadradoIngresos), String(d.noCuadradoEgresos), '', '', '', '', '', '', 'Movimientos sin cuadrar']);
+          filas.push([fecha, '', 'SIN CUADRE', null, d.noCuadradoIngresos, d.noCuadradoEgresos, null, null, null, null, null, null, 'Movimientos sin cuadrar']);
         continue;
       }
       for (const c of d.cuadres) {
         const dif = c.estado === 'FALTA' ? -c.margenError : (c.estado === 'SOBRA' ? c.margenError : 0);
-        filas.push([fecha, c.usuarioNombre, c.estado, String(c.cajaInicial), String(c.ingresosEfectivo), String(c.egresos),
-          String(c.montoEnCaja), String(c.corte), String(c.cajaFinal), String(dif), String(c.ingresosDigital), String(c.ingresosTarjeta), (c.nota ?? '').replace(/[\r\n;]+/g, ' ')]);
+        filas.push([fecha, c.usuarioNombre, c.estado, c.cajaInicial, c.ingresosEfectivo, c.egresos, c.montoEnCaja, c.corte,
+          c.cajaFinal, dif, c.ingresosDigital, c.ingresosTarjeta, (c.nota ?? '').replace(/[\r\n]+/g, ' ')]);
       }
     }
-    const csv = '﻿' + filas.map(f => f.map(v => `"${(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `cuadres-${rep.anio}-${String(rep.mes).padStart(2, '0')}.csv`;
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const mes = String(rep.mes).padStart(2, '0');
+    this.excel.descargar({
+      titulo: 'Cuadres diarios de caja',
+      subtitulo: `Mes: ${mes}/${rep.anio}`,
+      archivo: `cuadres-${rep.anio}-${mes}`,
+      columnas: [
+        { nombre: 'Fecha', tipo: 'fecha' }, { nombre: 'Trabajador' }, { nombre: 'Estado' },
+        { nombre: 'Caja inicial', tipo: 'moneda' }, { nombre: 'Ingresos efectivo', tipo: 'moneda', total: true },
+        { nombre: 'Egresos', tipo: 'moneda', total: true }, { nombre: 'Contado', tipo: 'moneda' }, { nombre: 'Corte', tipo: 'moneda', total: true },
+        { nombre: 'Caja final', tipo: 'moneda' }, { nombre: 'Diferencia', tipo: 'moneda', total: true },
+        { nombre: 'Yape/Plin/Transf.', tipo: 'moneda', total: true }, { nombre: 'Tarjeta', tipo: 'moneda', total: true }, { nombre: 'Nota' }
+      ],
+      filas
+    });
   }
 
   ngOnInit() { this.cargar(); }

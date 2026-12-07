@@ -141,7 +141,7 @@ public class ReportesController : TenantAwareControllerBase
         var titulo = TituloReporte(key);
         var subtitulo = $"Período: {d:dd/MM/yyyy} al {h:dd/MM/yyyy}   ·   Generado el {DateTime.Now:dd/MM/yyyy HH:mm}";
 
-        var bytes = ExcelReporte.Construir(negocioNombre, titulo, subtitulo, rep.Columnas, rep.Filas);
+        var bytes = ExcelReporte.Construir(negocioNombre, titulo, subtitulo, rep.Columnas, rep.Filas, cfg?.ColorPrimario);
         var nombre = $"{titulo.Replace(' ', '-').ToLowerInvariant()}-{d:yyyyMMdd}-{h:yyyyMMdd}.xlsx";
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre);
     }

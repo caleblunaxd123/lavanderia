@@ -448,6 +448,9 @@
   .barra-cuadre { flex-direction: column; align-items: flex-start; }
   .scope-toggle { width: 100%; .scope-btn { flex: 1; } }
   .monto-input input { width: 100%; }
+  // Fecha y estado en la primera fila; "Ver cierres de días anteriores" ocupa la fila completa debajo.
+  .ph-fecha { flex: 1 1 auto; min-width: 0; }
+  a.btn { flex: 1 1 100% !important; }
 }
 
 // Aviso: la caja inicial no coincide con el cierre anterior (causa común de descuadre)

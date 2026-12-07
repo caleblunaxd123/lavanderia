@@ -5,18 +5,21 @@ import { Router } from '@angular/router';
 import { ReportesService, TableroSla, VistaGerencial } from '../../core/services/reportes.service';
 import { formatearDuracion } from '../../core/util/duracion';
 import { PageHeaderComponent } from '../../shared/page-header/page-header.component';
+import { IconComponent } from '../../shared/icon/icon.component';
+import { ExportarExcelService } from '../../core/services/exportar-excel.service';
 
 interface BarraDia { fecha: string; total: number; etiqueta: string; alturaPct: number; esHoy: boolean; }
 
 @Component({
   selector: 'app-vista-gerencial',
-  imports: [PageHeaderComponent, CommonModule],
+  imports: [PageHeaderComponent, CommonModule, IconComponent],
   templateUrl: './vista-gerencial.component.html',
   styleUrl: './vista-gerencial.component.scss'
 })
 export class VistaGerencialComponent implements OnInit {
   private readonly svc = inject(ReportesService);
   private readonly router = inject(Router);
+  readonly excel = inject(ExportarExcelService);
 
   readonly cargando = signal(true);
   readonly kpis = signal<VistaGerencial | null>(null);
@@ -97,6 +100,58 @@ export class VistaGerencialComponent implements OnInit {
   }
 
   volver() { this.router.navigate(['/reportes']); }
+
+  /** Descarga esta pantalla en Excel con la misma distribución: tarjetas, gráficos y tablas. */
+  descargarExcel() {
+    const k = this.kpis();
+    if (!k) return;
+    const s = this.sla();
+    const hoy = fechaLocalIso();
+    const crec = this.crecimientoPct();
+    const fecha = new Date().toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' });
+    const cuerpo = {
+      fecha: fecha.charAt(0).toUpperCase() + fecha.slice(1),
+      stats: [
+        { etiqueta: 'Ventas del mes', valor: k.ventasMes, tipo: 'moneda',
+          delta: crec === null ? '' : `${crec >= 0 ? '▲ +' : '▼ '}${crec}% vs mes anterior`, signo: crec === null ? 0 : (crec >= 0 ? 1 : -1) },
+        { etiqueta: 'Utilidad del mes', valor: k.utilidadMes, tipo: 'moneda',
+          delta: `Margen ${this.margenPct()}% · gastos S/ ${Math.round(k.gastosMes).toLocaleString('es-PE')}`, signo: k.utilidadMes < 0 ? -1 : 0 },
+        { etiqueta: 'Ticket promedio', valor: k.ticketPromedioMes, tipo: 'moneda',
+          delta: `${k.pedidosMesCount} pedido${k.pedidosMesCount === 1 ? '' : 's'} este mes`, signo: 0 },
+        { etiqueta: 'Por cobrar', valor: k.saldoPorCobrar, tipo: 'moneda',
+          delta: `${this.cobranzaPct()}% cobrado del mes`, signo: k.saldoPorCobrar > 0 ? -1 : 1 }
+      ],
+      ventas14: (k.ventasUltimos14Dias ?? []).map(p => ({ etiqueta: p.fecha.slice(8, 10) + '/' + p.fecha.slice(5, 7), valor: p.total })),
+      metodos: [
+        { etiqueta: 'Efectivo', valor: k.ingresosEfectivoMes },
+        { etiqueta: 'Digital (Yape / Plin / transf.)', valor: k.ingresosDigitalMes },
+        { etiqueta: 'Tarjeta', valor: k.ingresosTarjetaMes }
+      ],
+      embudo: [
+        { estado: 'Pendientes', cantidad: k.pedidosPendientes },
+        { estado: 'En proceso', cantidad: k.pedidosEnProceso },
+        { estado: 'Listos sin recoger', cantidad: k.pedidosListosSinRecoger }
+      ],
+      topServicios: (k.topServiciosMes ?? []).map(x => ({ nombre: x.nombre, cantidad: x.cantidad, total: x.total })),
+      hoy: [
+        { etiqueta: 'Ventas hoy', valor: k.ventasHoy, tipo: 'moneda' },
+        { etiqueta: 'Cobrado hoy', valor: k.cobradoHoy, tipo: 'moneda' },
+        { etiqueta: 'Caja esperada (efectivo)', valor: k.cajaEsperadaHoy, tipo: 'moneda' },
+        { etiqueta: 'Entregados hoy', valor: k.pedidosEntregadosHoy, tipo: 'entero' },
+        { etiqueta: 'Entregados esta semana', valor: k.pedidosEntregadosSemana, tipo: 'entero' },
+        { etiqueta: 'Entregados en el mes', valor: k.pedidosEntregadosMes, tipo: 'entero' }
+      ],
+      alertas: [
+        ...(k.comprobantesPendientes > 0 ? [{ titulo: `${k.comprobantesPendientes} comprobantes pendientes de envío`, detalle: '', nivel: 'advertencia' }] : []),
+        ...(k.comprobantesRechazados > 0 ? [{ titulo: `${k.comprobantesRechazados} comprobantes rechazados`, detalle: '', nivel: 'critica' }] : []),
+        ...(k.insumosBajoStock > 0 ? [{ titulo: `${k.insumosBajoStock} insumos bajo stock mínimo`, detalle: '', nivel: 'informativa' }] : [])
+      ],
+      sla: (s?.areas ?? []).map(a => ({ area: a.areaNombre, meta: a.tiempoEstMinutos, real: Math.round(a.minutosPromedioReal),
+        procesados: a.pedidosProcesados, estado: this.desvioEtiqueta(a) })),
+      estancados: (s?.estancados ?? []).map(p => ({ pedido: '#' + p.numero, cliente: p.clienteNombre, area: p.areaNombre, minutos: Math.round(p.minutosEnArea) }))
+    };
+    this.excel.descargarGerencial(cuerpo, `vista-gerencial-${hoy}`);
+  }
 
   /** "lun 4", "mar 5"… para el eje de la tendencia. */
   private etiquetaDia(iso: string): string {

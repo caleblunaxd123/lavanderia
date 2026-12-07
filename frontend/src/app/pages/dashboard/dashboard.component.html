@@ -40,6 +40,12 @@
                 title="Actualizar resumen" aria-label="Actualizar resumen">
           <app-icon name="refresh" [size]="18"></app-icon>
         </button>
+        @if (data()) {
+          <button type="button" class="btn btn--excel excel-action" (click)="descargarExcel()" [disabled]="excel.generando()"
+                  title="Descarga todo este panel en un Excel con tarjetas, tablas y barras">
+            <app-icon name="excel" [size]="17"></app-icon><span>{{ excel.generando() ? 'Generando…' : 'Descargar Excel' }}</span>
+          </button>
+        }
         @if (tieneModulo('REGISTRAR')) {
           <a routerLink="/registrar" class="primary-action"><app-icon name="plus" [size]="17"></app-icon>Nuevo pedido</a>
         }

@@ -1,7 +1,12 @@
 <div class="page">
   <app-page-header icono="chart" color="azul" titulo="Vista Gerencial"
     subtitulo="El pulso del negocio: ventas, rentabilidad, cobranza, operación e inventario en una sola pantalla."
-    volverTexto="Reportes" (volver)="volver()"></app-page-header>
+    volverTexto="Reportes" (volver)="volver()">
+    <button type="button" class="btn btn--excel" (click)="descargarExcel()" [disabled]="cargando() || !kpis() || excel.generando()"
+      title="Descarga todo este tablero en un Excel con tarjetas, tablas y barras">
+      <app-icon name="excel" [size]="16"></app-icon> {{ excel.generando() ? 'Generando…' : 'Descargar Excel' }}
+    </button>
+  </app-page-header>
 
   @if (cargando()) {
     <div class="estado">Cargando…</div>
